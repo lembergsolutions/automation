@@ -44,7 +44,7 @@ jobs:
       COMPOSER_AUTH: '${{ secrets.COMPOSER_AUTH }}'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.base_ref }}
 
@@ -68,7 +68,7 @@ jobs:
           echo "cache_dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
 
       - name: Cache Composer dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ steps.composer_config.outputs.cache_dir }}
           key: php-${{ inputs.php_version }}-${{ hashFiles('**/composer.lock') }}

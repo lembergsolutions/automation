@@ -53,13 +53,13 @@ jobs:
   metadata:
     name: dependabot
     if: ${{ startsWith(inputs.head_ref, 'dependabot') }}
-    uses: lembergsolutions/automation/.github/workflows/dependabot-metadata.yml@3.x
+    uses: lembergsolutions/automation/.github/workflows/dependabot-metadata.yml@4.x
 
   composer:
     name: dependabot
     if: ${{ needs.metadata.outputs.package-ecosystem == 'composer' }}
     needs: metadata
-    uses: lembergsolutions/automation/.github/workflows/dependabot-composer.yml@3.x
+    uses: lembergsolutions/automation/.github/workflows/dependabot-composer.yml@4.x
     with:
       php_version: ${{ inputs.php_version }}
       composer_version: ${{ inputs.composer_version }}
@@ -75,7 +75,7 @@ jobs:
     name: dependabot
     if: ${{ startsWith(inputs.head_ref, 'dependabot') }}
     needs: composer
-    uses: lembergsolutions/automation/.github/workflows/composer-lock-diff.yml@3.x
+    uses: lembergsolutions/automation/.github/workflows/composer-lock-diff.yml@4.x
     with:
       php_version: ${{ inputs.php_version }}
       composer_version: ${{ inputs.composer_version }}
@@ -98,7 +98,7 @@ jobs:
     name: phpstan
     if: ${{ startsWith(inputs.head_ref, 'dependabot') }}
     needs: composer
-    uses: lembergsolutions/automation/.github/workflows/php-static-analysis.yml@3.x
+    uses: lembergsolutions/automation/.github/workflows/php-static-analysis.yml@4.x
     with:
       php_version: ${{ vars.PHP_VERSION }}
       composer_version: ${{ vars.COMPOSER_VERSION }}
@@ -111,6 +111,6 @@ jobs:
     needs:
       - composer-lock-diff
       - phpstan
-    uses: lembergsolutions/automation/.github/workflows/automerge.yml@3.x
+    uses: lembergsolutions/automation/.github/workflows/automerge.yml@4.x
     with:
       pull_request_url: ${{ inputs.pull_request_url }}
