@@ -78,28 +78,30 @@ jobs:
           sudo mysql -proot -e "CREATE USER drupal@localhost IDENTIFIED BY 'drupal'; GRANT ALL ON *.* TO drupal@localhost; FLUSH PRIVILEGES;"
           sudo mysql -proot -e 'CREATE DATABASE drupal;'
 
-      - name: Install the project from existing DB or configuration & export mini dump
+      - name: Install the project from existing DB & export mini dump
         run: |
           if [ -f "./.ci/dump.php.gz" ]; then
             cd ./${{ inputs.web_root }}
             php ./core/scripts/db-tools.php import ../.ci/dump.php.gz
             cd -
           else
-            ./vendor/bin/drush si --existing-config --debug
+            # "dr" can not install a site from existing configuration.
+            echo "::error::./.ci/dump.php.gz is missing. Create the initial dump locally and commit it."
+            exit 1
           fi
 
           # Ensure that translations directory exists.
           mkdir -p ./${{ inputs.web_root }}/sites/default/files/translations
 
-          ./vendor/bin/drush updatedb --yes
+          ./vendor/bin/dr updatedb --no-interaction
           # Run config import two times to avoid nasty "Deleted and replaced configuration entity"
           # error during config import.
-          ./vendor/bin/drush cache:rebuild
-          ./vendor/bin/drush config:import --yes || true
-          ./vendor/bin/drush config:import --yes
-          ./vendor/bin/drush cache:rebuild
-          ./vendor/bin/drush deploy:hook --yes
-          ./vendor/bin/drush core:cron
+          ./vendor/bin/dr cache:rebuild
+          ./vendor/bin/dr config:import --yes || true
+          ./vendor/bin/dr config:import --yes
+          ./vendor/bin/dr cache:rebuild
+          ./vendor/bin/dr deploy:hook --no-interaction
+          ./vendor/bin/dr core:cron
 
           mkdir -p ./.ci
           cd ./${{ inputs.web_root }}

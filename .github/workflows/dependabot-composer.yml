@@ -79,14 +79,12 @@ jobs:
           composer install --no-interaction --no-progress --optimize-autoloader --prefer-dist
 
       - name: Start MySQL service & create DB
-        if: ${{ steps.drupal_version.outputs.core_version != 7 }}
         run: |
           sudo systemctl start mysql.service
           sudo mysql -proot -e "CREATE USER drupal@localhost IDENTIFIED BY 'drupal'; GRANT ALL ON *.* TO drupal@localhost; FLUSH PRIVILEGES;"
           sudo mysql -proot -e 'CREATE DATABASE drupal;'
 
       - name: Install the project from a mini dump & import configuration
-        if: ${{ steps.drupal_version.outputs.core_version != 7 }}
         run: |
           cd ./${{ inputs.web_root }}
           php ./core/scripts/db-tools.php import ../.ci/dump.php.gz
@@ -94,12 +92,13 @@ jobs:
 
           mkdir -p ./${{ inputs.web_root }}/sites/default/files/translations
 
-          ./vendor/bin/drush deploy
-
-      - name: Get Drupal core major version
-        id: drupal_version
-        run: |
-          echo "core_version=$(./vendor/bin/drush status --format=json | jq '."drupal-version" | split(".")[0] | tonumber')" >> $GITHUB_OUTPUT
+          # The base branch may still have Drush < 15, which has no "dr deploy".
+          DRUSH_VERSION=$(composer show drush/drush --format=json | jq -r '.versions[0]')
+          if [ "${DRUSH_VERSION%%.*}" -lt 15 ]; then
+            ./vendor/bin/drush deploy --yes
+          else
+            ./vendor/bin/dr deploy
+          fi
 
       - name: Checkout to a new branch
         run: |
@@ -111,30 +110,31 @@ jobs:
           composer install --no-interaction --no-progress --optimize-autoloader --prefer-dist
 
       - name: Update the DB & export the configuration
-        if: ${{ steps.drupal_version.outputs.core_version != 7 }}
         run: |
           # Import any config adjustments before updating the database
-          ./vendor/bin/drush cache:rebuild || true
-          ./vendor/bin/drush config:import --yes || true
-          ./vendor/bin/drush updatedb --no-cache-clear --yes
-          ./vendor/bin/drush cache:rebuild
-          ./vendor/bin/drush config:export --yes
+          ./vendor/bin/dr cache:rebuild || true
+          ./vendor/bin/dr config:import --yes || true
+          ./vendor/bin/dr updatedb --no-interaction
+          ./vendor/bin/dr cache:rebuild
+          ./vendor/bin/dr config:export --yes
 
       - name: Post-update drupal/webform
-        if: ${{ inputs.dependency_name == 'drupal/webform' && steps.drupal_version.outputs.core_version != 7 }}
+        if: ${{ inputs.dependency_name == 'drupal/webform' }}
         run: |
-          ./vendor/bin/drush webform:composer:update
-          WEBFORM_PACKAGES=$(./vendor/bin/drush webform:libraries:composer | jq -r '[.repositories[].package.name] | join(" ")')
-          composer update $WEBFORM_PACKAGES --with-all-dependencies --no-interaction --prefer-dist --prefer-stable
+          # Webform has no "dr" versions of its webform:composer:update and
+          # webform:libraries:composer commands yet.
+          echo "::warning::Webform libraries are not updated automatically, update them in composer.json manually if needed."
 
       - name: Post-update drupal/search_api_solr
-        if: ${{ inputs.dependency_name == 'drupal/search_api_solr' && steps.drupal_version.outputs.core_version != 7 }}
+        if: ${{ inputs.dependency_name == 'drupal/search_api_solr' }}
         run: |
           echo '${{ inputs.solr_server_config }}' | jq -c '.[]' | while read i; do
             SOLR_SERVER_ID=$(echo $i | jq --raw-output '.server_id')
             SOLR_SERVER_PATH=$(echo $i | jq --raw-output '.path')
             SOLR_SERVER_VERSION=$(echo $i | jq --raw-output '.version')
-            ./vendor/bin/drush search-api-solr:get-server-config $SOLR_SERVER_ID ${{ runner.temp }}/${SOLR_SERVER_ID}.zip $SOLR_SERVER_VERSION
+            # Search API Solr has no "dr" version of search-api-solr:get-server-config yet.
+            SOLR_SERVER_ID="$SOLR_SERVER_ID" SOLR_SERVER_VERSION="$SOLR_SERVER_VERSION" SOLR_CONFIG_ZIP="${{ runner.temp }}/${SOLR_SERVER_ID}.zip" \
+              ./vendor/bin/dr php:eval '\Drupal::service("search_api_solr.command_helper")->getServerConfigCommand(getenv("SOLR_SERVER_ID"), getenv("SOLR_CONFIG_ZIP"), getenv("SOLR_SERVER_VERSION"));'
             rm -rf ./${SOLR_SERVER_PATH}/*
             unzip ${{ runner.temp }}/${SOLR_SERVER_ID}.zip -d ./${SOLR_SERVER_PATH}/
             rm ${{ runner.temp }}/${SOLR_SERVER_ID}.zip
